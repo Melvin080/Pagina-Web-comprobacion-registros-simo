@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIMO DeepScan - Multiconvocatoria</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+    .custom-shadow { box-shadow: 0 4px 25px -5px rgba(0, 0, 0, 0.08); }
+
+    .loading-spinner {
+        border: 3px solid rgba(59, 130, 246, .3);
+        border-radius: 50%;
+        border-top-color: #3b82f6;
+        animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    input[type=range] {
+        -webkit-appearance: none;
+        background: transparent;
+        pointer-events: auto;
+    }
+
+    input[type=range]::-webkit-slider-runnable-track {
+        width: 100%;
+        height: 6px;
+        cursor: pointer;
+        background: #e2e8f0;
+        border-radius: 10px;
+    }
+
+    input[type=range]::-webkit-slider-thumb {
+        height: 18px;
+        width: 18px;
+        border-radius: 50%;
+        background: #2563eb;
+        cursor: pointer;
+        -webkit-appearance: none;
+        margin-top: -6px;
+        box-shadow: 0 0 10px rgba(37, 99, 235, 0.3);
+        border: 2px solid white;
+        position: relative;
+        z-index: 30;
+    }
+
+    select option {
+        background-color: #1e293b;
+        color: #ffffff;
+        padding: 10px;
+    }
+
+    .sortable {
+        cursor: pointer;
+        user-select: none;
+        transition: background-color 0.2s;
+    }
+
+    .sortable:hover {
+        background-color: #f1f5f9;
+        color: #2563eb;
+    }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans">
+
+    <!-- Modal para Cookies SIMO -->
+    <div id="cookie-modal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[100] hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl border border-slate-200">
+            <div class="text-center mb-6">
+                <div class="bg-blue-100 text-blue-600 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl">🔑</div>
+                <h3 class="text-xl font-bold text-slate-900">Sesión SIMO</h3>
+                <p class="text-sm text-slate-500 mt-2">Pega las 3 cookies necesarias</p>
+            </div>
+
+            <div class="space-y-4">
+                <!-- JSESSIONID -->
+                <div>
+                    <label class="text-[10px] font-black text-slate-400 uppercase block mb-1">JSESSIONID</label>
+                    <input type="text" id="jsessionid-input" placeholder="Ej: ABC123..." class="w-full bg-slate-50 border p-3 rounded-xl text-xs font-mono">
+                </div>
+
+                <!-- BIGip -->
+                <div>
+                    <label class="text-[10px] font-black text-slate-400 uppercase block mb-1">BIGipServerSimo</label>
+                    <input type="text" id="bigip-input" placeholder="Ej: 12345.6789.0000" class="w-full bg-slate-50 border p-3 rounded-xl text-xs font-mono">
+                </div>
+
+                <!-- TS -->
+                <div>
+                    <label class="text-[10px] font-black text-slate-400 uppercase block mb-1">TS014ed07f</label>
+                    <input type="text" id="ts-input" placeholder="Ej: 01478c70e3..." class="w-full bg-slate-50 border p-3 rounded-xl text-xs font-mono">
+                </div>
+
+                <div class="text-[10px] bg-amber-50 text-amber-700 p-3 rounded-xl border italic">
+                    F12 → Application → Cookies → simo.cnsc.gov.co
+                </div>
+
+                <div class="flex gap-3 pt-2">
+                    <button onclick="closeCookieModal()" class="flex-1 py-3 text-slate-500 font-bold text-xs uppercase hover:bg-slate-100 rounded-xl">Cancelar</button>
+                    <button onclick="saveCookieAndStart()" class="flex-1 py-3 bg-blue-600 text-white font-bold text-xs uppercase rounded-xl">Guardar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Navbar -->
+    <nav class="bg-slate-900 text-white p-4 shadow-xl sticky top-0 z-50 border-b border-blue-500/30">
+        <div class="max-w-7xl mx-auto flex flex-col lg:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-blue-600 p-1.5 rounded-lg text-white font-black shadow-lg shadow-blue-500/20 text-xs tracking-tighter">UNLIMITED</div>
+                <div>
+                    <h1 class="text-xl font-bold leading-none italic">SIMO <span class="text-blue-400">DeepScan</span></h1>
+                    <p class="text-[9px] text-slate-400 font-mono mt-1 uppercase tracking-widest">Filtro de Procesos Activos</p>
+                </div>
+            </div>
+
+            <div class="flex flex-col md:flex-row items-center gap-3 bg-slate-800/50 p-2 rounded-2xl border border-slate-700 w-full lg:w-auto">
+
+                <!-- Selector de Tipo de Proceso -->
+                <div class="flex flex-col px-2 bg-slate-900 rounded-xl border border-slate-700 w-full md:w-48 py-1">
+                    <label class="text-[8px] font-black text-slate-500 uppercase px-1">Tipo de Proceso</label>
+                    <select id="tipo-proceso-select" class="bg-transparent text-[10px] p-1 text-blue-300 outline-none focus:text-white transition-colors cursor-pointer">
+                        <option value="">TODOS</option>
+                        <option value="CONCURSO_ABIERTO">ABIERTO</option>
+                        <option value="CONCURSO_ABIERTO_DISCAPACIDAD">ABIERTO DISCAPACIDAD</option>
+                        <option value="CONCURSO_CERRADO_ASCENSOS">ASCENSO</option>
+                        <option value="CONCURSO_CERRADO_ASCENSOS_DISCAPACIDAD">ASCENSO DISCAPACIDAD</option>
+                    </select>
+                </div>
+
+                <!-- Selector de Convocatoria -->
+                <div class="flex items-center gap-2 px-2 bg-slate-900 rounded-xl border border-slate-700 w-full md:w-64 py-1">
+                    <div class="flex flex-col w-full">
+                        <label class="text-[8px] font-black text-slate-500 uppercase px-1">Proceso Seleccionado</label>
+                        <select id="convocatoria-select" class="bg-transparent text-[10px] p-1 text-blue-300 outline-none focus:text-white transition-colors cursor-pointer">
+                            <option value="">-- SELECCIONAR CONVOCATORIA --</option>
+                        </select>
+                    </div>
+                    <button onclick="loadConvocatorias()" title="Cargar/Refrescar Procesos" class="p-2 hover:bg-slate-800 rounded-lg text-blue-400 transition-colors border-l border-slate-700">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-3 px-3 border-l border-slate-700">
+                    <div class="flex flex-col items-end">
+                        <span class="text-[9px] font-black text-slate-400 uppercase leading-none">OPECs Pág</span>
+                        <span id="page-size-display" class="text-xs font-black text-blue-400 font-mono">20</span>
+                    </div>
+                    <input type="range" id="page-size-slider" min="10" max="100" value="20" class="w-16 h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer">
+                </div>
+
+                <button onclick="fetchAllPages()" id="btn-fetch" class="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold py-2.5 px-5 rounded-xl transition-all flex items-center gap-2 whitespace-nowrap shadow-lg shadow-blue-500/20 active:scale-95">
+                    📡 Escanear Empleos
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto p-4 md:p-6 space-y-6">
+
+        <!-- Panel de Control -->
+        <section class="bg-white p-6 rounded-3xl custom-shadow border border-slate-200">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-8">
+                <!-- Filtros Rápidos -->
+                <div class="space-y-4">
+                    <div>
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Búsqueda Rápida</label>
+                        <input type="text" id="global-search" placeholder="Cargo, palabra clave o entidad..." class="w-full bg-slate-50 ring-1 ring-slate-200 p-3 rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block text-blue-500">Niveles de Cargo</label>
+                        <div id="level-container" class="flex flex-wrap gap-1.5"></div>
+                    </div>
+                </div>
+
+                <!-- Rango Salarial -->
+                <div class="space-y-4">
+                    <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Asignación Salarial</label>
+                    <div class="px-2 pt-6">
+                        <div class="relative h-1.5 bg-slate-100 rounded-full">
+                            <div id="salary-track" class="absolute h-1.5 bg-blue-500 rounded-full"></div>
+                            <input type="range" id="salary-min" class="absolute w-full -top-1.5 appearance-none bg-transparent z-10" step="100000" min="0" max="20000000" value="0">
+                            <input type="range" id="salary-max" class="absolute w-full -top-1.5 appearance-none bg-transparent z-20" step="100000" min="0" max="20000000" value="20000000">
+                        </div>
+                        <div class="flex justify-between mt-5 text-[10px] font-black text-slate-500 font-mono">
+                            <span id="salary-min-val" class="bg-slate-100 px-2 py-0.5 rounded">$0</span>
+                            <span id="salary-max-val" class="bg-blue-50 px-2 py-0.5 rounded text-blue-600">$20M</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Filtro de Competencia y Tamaño de Escaneo Real -->
+                <div class="space-y-4 border-l border-slate-100 pl-4">
+                    <div class="flex justify-between items-center mb-2">
+                        <label class="text-[10px] font-black text-blue-500 uppercase tracking-widest">Aspirantes Máx</label>
+                        <span id="comp-val" class="bg-blue-100 text-blue-700 px-2 py-0.5 rounded text-[10px] font-bold">Todos</span>
+                    </div>
+                    <input type="range" id="comp-max" min="0" max="200" value="200" class="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer">
+                    <button onclick="toggleZeroApplicants()"
+                    class="w-full mt-2 py-2 bg-slate-200 hover:bg-blue-500 hover:text-white text-xs font-bold rounded-lg transition-all">
+                        👥 Solo 0 Aspirantes
+                    </button>
+
+                    <div class="mt-4 pt-4 border-t border-slate-100">
+                        <div class="flex justify-between items-center mb-2">
+                            <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Size Escaneo Real</label>
+                            <span id="scan-size-display" class="text-blue-500 font-black text-[10px]">20</span>
+                        </div>
+                        <input type="range" id="scan-size-slider" min="10" max="1000" value="20" class="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer">
+                    </div>
+                </div>
+
+                <!-- Resumen de Estado -->
+                <div class="bg-slate-900 rounded-2xl p-5 text-white flex flex-col justify-between border border-blue-500/20">
+                    <div class="flex justify-between items-start">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase">Empleos en Memoria</span>
+                        <span class="text-xs bg-blue-600 px-2 py-1 rounded-md font-black shadow-lg shadow-blue-500/40" id="result-count">0</span>
+                    </div>
+
+                    <div id="progress-container" class="mt-4 hidden">
+                         <div class="w-full bg-slate-800 h-1 rounded-full overflow-hidden">
+                             <div id="progress-bar" class="bg-blue-400 h-full transition-all w-0"></div>
+                         </div>
+                         <p id="progress-text" class="text-[8px] text-blue-400 mt-1 font-mono uppercase text-center font-bold animate-pulse"></p>
+                    </div>
+
+                    <div class="flex flex-col gap-2 mt-4">
+                        <button onclick="openCookieModal()" id="scan-btn" class="w-full py-2 bg-blue-500 hover:bg-blue-400 rounded-lg text-[9px] font-black uppercase transition-all hidden active:scale-95">
+                            ⚡ Analizar Aspirantes (SIMO Real)
+                        </button>
+                        <div class="flex gap-2">
+                            <button onclick="clearAllData()" class="flex-1 py-2 bg-red-900/50 hover:bg-red-800 rounded-lg text-[9px] font-black uppercase active:scale-95 transition-colors">
+                                🗑️ Limpiar
+                            </button>
+                            <button id="clear-cookie-btn" onclick="clearCookie()" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-[9px] font-black uppercase hidden" title="Eliminar Cookie JSESSIONID">
+                                🔑 ❌
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tabla de Resultados -->
+        <div class="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left">
+                    <thead class="bg-slate-50 border-b border-slate-200 text-[10px] uppercase font-black text-slate-400">
+                        <tr>
+                            <th class="p-5">Cargos / Entidad</th>
+                            <th class="p-5 text-center sortable transition-colors" onclick="toggleSort('asignacionSalarial')">
+                                Salario <span id="sort-icon-asignacionSalarial">↕️</span>
+                            </th>
+                            <th class="p-5 text-center">Ciudad</th>
+                            <th class="p-5 sortable" onclick="toggleSort('experiencia')">Experiencia <span id="sort-icon-experiencia">↕️</span></th>
+                            <th class="p-5 text-center sortable transition-colors text-blue-600" onclick="toggleSort('totalVacantes')">
+                                Vacantes <span id="sort-icon-totalVacantes">↕️</span>
+                            </th>
+                            <th class="p-5 text-center sortable transition-colors" onclick="toggleSort('aspirantes')">
+                                Aspirantes <span id="sort-icon-aspirantes">↕️</span>
+                            </th>
+                            <th class="p-5 text-center">Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody id="main-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+                </table>
+            </div>
+
+            <div id="loader" class="hidden p-20 flex flex-col items-center gap-4 text-center">
+                <div class="loading-spinner w-10 h-10"></div>
+                <p id="loader-text" class="text-slate-500 font-bold text-xs uppercase">Consultando API de SIMO...</p>
+            </div>
+
+            <div id="no-data-view" class="p-24 text-center text-slate-300">
+                <div class="text-6xl mb-4 opacity-20">📂</div>
+                <p class="text-sm font-bold uppercase tracking-widest text-slate-400">Sin empleos cargados</p>
+                <p class="text-[10px] mt-2 text-slate-400 uppercase">Configure filtros y presione Escanear</p>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let rawData = [];
+        let filteredData = [];
+        let competitionData = {};
+        let selectedLevels = new Set();
+        let sortConfig = { key: null, direction: 'asc' };
+        let sessionCookie = "";
+        let onlyZeroApplicants = false;
+
+        const CACHE_KEY = 'simo_scan_cache_v8';
+        const BACKEND_URL = "http://localhost:3000/simo";
+
+        window.onload = () => {
+            setupSliders();
+            loadCache();
+            document.getElementById('global-search').addEventListener('input', applyFilters);
+            document.getElementById('scan-btn').onclick = autoScanCompetencia; // Integrado el escaneo
+        };
+
+        // ── Modal Cookie ────────────────────────────────────────
+        function openCookieModal()  { document.getElementById('cookie-modal').classList.remove('hidden'); }
+        function closeCookieModal() { document.getElementById('cookie-modal').classList.add('hidden'); }
+
+        function saveCookieAndStart() {
+            const jsession = document.getElementById("jsessionid-input").value.trim();
+            const bigip = document.getElementById("bigip-input").value.trim();
+            const ts = document.getElementById("ts-input").value.trim();
+
+            if (!jsession || !bigip || !ts) {
+                alert("Debes llenar las 3 cookies");
+                return;
+            }
+
+            sessionCookie = `JSESSIONID=${jsession}; BIGipServerSimo=${bigip}; TS014ed07f=${ts}`;
+
+            console.log("✅ Cookie guardada:", sessionCookie);
+
+            closeCookieModal();
+        }
+
+        function clearCookie() {
+            sessionCookie = "";
+            document.getElementById('jsessionid-input').value = "";
+            document.getElementById('clear-cookie-btn').classList.add('hidden');
+        }
+
+        // ── Fetch centralizado al backend ───────────────────────
+        async function smartFetch(relativeUrl) {
+            const needsSession = ["/inscripcion/inscritosporempleo/"]; // Agrega más si es necesario
+            const isPrivate = needsSession.some(prefix => relativeUrl.startsWith(prefix));
+
+            const body = { url: relativeUrl };
+            if (isPrivate && sessionCookie) {
+                body.jsession = sessionCookie;
+            } else if (isPrivate && !sessionCookie) {
+                throw new Error("Se necesita JSESSIONID para este endpoint");
+            }
+
+            const res = await fetch(BACKEND_URL, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body),
+                mode: "same-origin"
+            });
+
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.error || `Error ${res.status}`);
+            }
+
+            const type = res.headers.get("content-type") || "";
+            return type.includes("json") ? res.json() : res.text();
+        }
+
+        // ── Cargar convocatorias ────────────────────────────────
+        async function loadConvocatorias() {
+            const select = document.getElementById('convocatoria-select');
+            select.innerHTML = '<option value="">Cargando...</option>';
+
+            try {
+                const data = await smartFetch("/convocatorias/visiblesTipo/list/?nombre=*");
+                select.innerHTML = '<option value="">-- TODAS --</option>';
+                if (Array.isArray(data)) {
+                    data.forEach(c => {
+                        const opt = document.createElement('option');
+                        opt.value = c.id;
+                        opt.textContent = c.nombre || "Convocatoria sin nombre";
+                        select.appendChild(opt);
+                    });
+                }
+            } catch (err) {
+                console.error(err);
+                select.innerHTML = '<option value="">Error al cargar</option>';
+            }
+        }
+
+        // ── Fetch de todas las páginas de empleos ───────────────
+        async function fetchAllPages() {
+            const btn = document.getElementById('btn-fetch');
+            const loader = document.getElementById('loader');
+            const progBar = document.getElementById('progress-bar');
+            const progText = document.getElementById('progress-text');
+            const progCont = document.getElementById('progress-container');
+            const pageSize = parseInt(document.getElementById('page-size-slider').value);
+            const convId = document.getElementById('convocatoria-select').value || "*";
+            const tipoProc = document.getElementById('tipo-proceso-select').value || "*";
+
+            btn.disabled = true;
+            loader.classList.remove('hidden');
+            progCont.classList.remove('hidden');
+            document.getElementById('loader-text').textContent = "Iniciando escaneo...";
+            progText.textContent = "Preparando...";
+
+            let page = 0;
+            let totalNew = 0;
+
+            try {
+                while (true) {
+                    progText.textContent = `Página ${page + 1}...`;
+                    progBar.style.width = `${(page * 10) % 100}%`; // Simulación aproximada
+
+                    const url = `/empleos/ofertaPublica/?search_palabraClave=&tipoProceso=${tipoProc}&search_convocatoria=${convId}&search_entidad=&search_departamento=&search_nivel=&search_salario=&search_discapacidad=&search_numeroOPEC=&page=${page}&size=${pageSize}`;
+                    const data = await smartFetch(url);
+                    const payload = Array.isArray(data) ? data : (data?.payload || data?.content || []);
+
+                    if (!payload?.length) break;
+
+                    const currentIds = new Set(rawData.map(i => (i.empleo || i).id));
+
+                    const newItems = payload
+                        .map(item => {
+                            const e = item.empleo || item;
+                            const vacs = item.vacantes || e.vacantes || [];
+                            const totalV = Array.isArray(vacs) ? vacs.reduce((a, v) => a + (v.cantidad||0), 0) : (vacs.cantidad||0);
+                            return { ...item, _totalVacantes: totalV };
+                        })
+                        .filter(i => !currentIds.has((i.empleo || i).id));
+
+                    rawData.push(...newItems);
+                    totalNew += newItems.length;
+
+                    applyFilters();
+                    page++;
+                    await new Promise(r => setTimeout(r, 500)); // Anti-ban
+                }
+            } catch (err) {
+                progText.textContent = "ERROR → " + err.message;
+                console.error(err);
+            } finally {
+                loader.classList.add('hidden');
+                btn.disabled = false;
+                progText.textContent = `Finalizado – +${totalNew} nuevos`;
+                progBar.style.width = "100%";
+                document.getElementById('scan-btn').classList.remove('hidden');
+                saveCache();
+                initLevels();
+            }
+        }
+
+        // ── Escaneo de aspirantes (competencia) ─────────────────
+        async function autoScanCompetencia() {
+            if (!sessionCookie) {
+                alert("Primero guarda la cookie JSESSIONID");
+                openCookieModal();
+                return;
+            }
+
+            const btn = document.getElementById('scan-btn');
+            const scanSize = parseInt(document.getElementById('scan-size-slider').value);
+            btn.disabled = true;
+            document.getElementById('progress-container').classList.remove('hidden');
+
+            const ids = rawData.map(i => (i.empleo || i).id);
+            let processed = 0;
+
+            for (const id of ids) {
+                if (competitionData[id] !== undefined && typeof competitionData[id] !== 'string') continue;
+
+                try {
+                    let total = 0;
+                    let page = 0;
+                    while (true) {
+                        const url = `/inscripcion/inscritosporempleo/${id}?page=${page}&size=${scanSize}`;
+                        const data = await smartFetch(url);
+                        const items = data.payload || data || [];
+                        total += items.length;
+                        if (items.length < scanSize) break;
+                        page++;
+                        await new Promise(r => setTimeout(r, 300));
+                    }
+                    competitionData[id] = total;
+                } catch (e) {
+                    console.error(`Error en OPEC ${id}:`, e);
+                    competitionData[id] = "Err";
+                }
+
+                processed++;
+                if (processed % 5 === 0 || processed === ids.length) {
+                    btn.textContent = `Avance: ${processed}/${ids.length}`;
+                    applyFilters();
+                    saveCache();
+                }
+                await new Promise(r => setTimeout(r, 600));
+            }
+
+            btn.textContent = "Análisis completado ✓";
+            btn.disabled = false;
+        }
+
+        // ── Funciones de cache ──────────────────────────────────
+        function saveCache() {
+            try {
+                const limitedData = rawData.slice(-1000);
+                localStorage.setItem(CACHE_KEY, JSON.stringify({ d: limitedData, c: competitionData, t: Date.now() }));
+            } catch(e) {}
+        }
+
+        function loadCache() {
+            try {
+                const c = localStorage.getItem(CACHE_KEY);
+                if(c) {
+                    const p = JSON.parse(c);
+                    rawData = p.d || [];
+                    competitionData = p.c || {};
+                    if(rawData.length > 0) {
+                        document.getElementById('no-data-view').classList.add('hidden');
+                        document.getElementById('scan-btn').classList.remove('hidden');
+                        initLevels();
+                        applyFilters();
+                    }
+                }
+            } catch(e) {}
+        }
+
+        function clearAllData() {
+            rawData = [];
+            competitionData = {};
+            localStorage.removeItem(CACHE_KEY);
+            applyFilters();
+            initLevels();
+            document.getElementById('no-data-view').classList.remove('hidden');
+            document.getElementById('scan-btn').classList.add('hidden');
+            document.getElementById('progress-container').classList.add('hidden');
+            document.getElementById('result-count').innerText = "0";
+        }
+
+        // ── Configuración de sliders ────────────────────────────
+        function setupSliders() {
+            const sMin = document.getElementById('salary-min');
+            const sMax = document.getElementById('salary-max');
+            const cMax = document.getElementById('comp-max');
+            const pSize = document.getElementById('page-size-slider');
+            const scSize = document.getElementById('scan-size-slider');
+
+            sMin.oninput = () => { if(parseInt(sMin.value) > parseInt(sMax.value)) sMin.value = sMax.value; updateSalaryDisplay(); applyFilters(); };
+            sMax.oninput = () => { if(parseInt(sMax.value) < parseInt(sMin.value)) sMax.value = sMin.value; updateSalaryDisplay(); applyFilters(); };
+            pSize.oninput = () => document.getElementById('page-size-display').innerText = pSize.value;
+            scSize.oninput = () => document.getElementById('scan-size-display').innerText = scSize.value;
+
+            cMax.oninput = () => {
+                const val = parseInt(cMax.value);
+                document.getElementById('comp-val').innerText = val >= 200 ? 'Todos' : `Máx: ${val}`;
+                applyFilters();
+            };
+        }
+
+        function updateSalaryDisplay() {
+            const sMin = document.getElementById('salary-min');
+            const sMax = document.getElementById('salary-max');
+            document.getElementById('salary-min-val').innerText = `$${(parseInt(sMin.value)/1000000).toFixed(1)}M`;
+            document.getElementById('salary-max-val').innerText = `$${(parseInt(sMax.value)/1000000).toFixed(1)}M`;
+            const p1 = (sMin.value / 20000000) * 100;
+            const p2 = (sMax.value / 20000000) * 100;
+            document.getElementById('salary-track').style.left = p1 + "%";
+            document.getElementById('salary-track').style.width = (p2-p1) + "%";
+        }
+
+        // ── Aplicar filtros ─────────────────────────────────────
+        function applyFilters() {
+            const q = document.getElementById('global-search').value.toLowerCase();
+            const minS = parseInt(document.getElementById('salary-min').value);
+            const maxS = parseInt(document.getElementById('salary-max').value);
+            const maxC = parseInt(document.getElementById('comp-max').value);
+
+            filteredData = rawData.filter(i => {
+                const e = i.empleo || i;
+
+                const text = [
+                    e.denominacion?.nombre,
+                    e.convocatoria?.entidad?.nombre,
+                    e.requisitosMinimos?.[0]?.estudio,
+                    e.requisitosMinimos?.[0]?.experiencia
+                ].join(" ").toLowerCase();
+
+                const matchesQ = !q || text.includes(q);
+
+                const nivel = e.gradoNivel?.nivelNombre || e.denominacion?.nivel?.nombre || "";
+                const matchesL = selectedLevels.size === 0 || selectedLevels.has(nivel);
+
+                const matchesS = e.asignacionSalarial >= minS && e.asignacionSalarial <= maxS;
+
+                const aspVal = competitionData[e.id];
+                const asp = typeof aspVal === 'number' ? aspVal : null;
+
+                const matchesC = maxC >= 200 || (asp !== null && asp <= maxC);
+
+                const matchesZero = !onlyZeroApplicants || asp === 0;
+
+                return matchesQ && matchesL && matchesS && matchesC && matchesZero;
+            });
+
+            if(sortConfig.key) {
+                sortData(sortConfig.key, false);
+            } else {
+                render(filteredData);
+            }
+
+            document.getElementById('result-count').innerText = filteredData.length;
+        }
+
+        // ── Ordenamiento ────────────────────────────────────────
+        function toggleSort(key) {
+            if(sortConfig.key === key) {
+                sortConfig.direction = sortConfig.direction === 'asc' ? 'desc' : 'asc';
+            } else {
+                sortConfig.key = key;
+                sortConfig.direction = 'desc';
+            }
+
+            ['asignacionSalarial', 'totalVacantes', 'aspirantes', 'experiencia'].forEach(k => {
+                const el = document.getElementById(`sort-icon-${k}`);
+                if(el) el.innerText = '↕️';
+            });
+
+            const icon = document.getElementById(`sort-icon-${key}`);
+            if(icon) icon.innerText = sortConfig.direction === 'asc' ? '🔼' : '🔽';
+
+            sortData(key, true);
+        }
+
+        function sortData(key, shouldRender) {
+            filteredData.sort((a, b) => {
+                let valA, valB;
+                const empA = a.empleo || a;
+                const empB = b.empleo || b;
+
+                if (key === 'asignacionSalarial') {
+                    valA = empA.asignacionSalarial || 0;
+                    valB = empB.asignacionSalarial || 0;
+                } else if (key === 'totalVacantes') {
+                    valA = a._totalVacantes || 0;
+                    valB = b._totalVacantes || 0;
+                } else if (key === 'aspirantes') {
+                    valA = typeof competitionData[empA.id] === 'number' ? competitionData[empA.id] : -1;
+                    valB = typeof competitionData[empB.id] === 'number' ? competitionData[empB.id] : -1;
+                } else if (key === 'experiencia') {
+                    valA = parseExperience(empA.requisitosMinimos?.[0]?.experiencia);
+                    valB = parseExperience(empB.requisitosMinimos?.[0]?.experiencia);
+                }
+
+                if(sortConfig.direction === 'asc') return valA - valB;
+                return valB - valA;
+            });
+            if(shouldRender) render(filteredData);
+        }
+
+        // ── Renderizado de tabla ────────────────────────────────
+        function render(data) {
+            const tb = document.getElementById('main-table-body');
+            tb.innerHTML = '';
+            if(data.length === 0 && rawData.length > 0) {
+                 tb.innerHTML = '<tr><td colspan="7" class="p-10 text-center text-slate-400 italic">No hay resultados para estos filtros</td></tr>';
+                 return;
+            }
+            data.forEach(item => {
+                const e = item.empleo || item;
+                const asp = competitionData[e.id];
+                const req = (e.requisitosMinimos && e.requisitosMinimos.length > 0) ? e.requisitosMinimos[0] : {};
+                const totalVacantes = item._totalVacantes || 0;
+
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-blue-50/20 transition-all group";
+
+                let aspLabel = '<span class="text-slate-300 animate-pulse">Pendiente</span>';
+                if(typeof asp === 'number') {
+                    const colorClass = asp < totalVacantes ? 'bg-green-100 text-green-700 ring-1 ring-green-200' : 'bg-blue-100 text-blue-700 ring-1 ring-blue-200';
+                    aspLabel = `<span class="px-2 py-1 rounded-lg font-black text-[10px] ${colorClass}">${asp}</span>`;
+                } else if(typeof asp === 'string') {
+                    aspLabel = `<span class="px-2 py-1 rounded-lg font-black text-[10px] bg-red-100 text-red-600" title="Error de conexión SIMO (Sesión/403)">${asp}</span>`;
+                }
+
+                tr.innerHTML = `
+                    <td class="p-5">
+                        <div class="font-black text-slate-800 text-xs leading-tight group-hover:text-blue-700 transition-colors">${e.denominacion.nombre}</div>
+                        <div class="text-[9px] font-bold text-slate-400 uppercase mt-1">${e.convocatoria.entidad.nombre}</div>
+                    </td>
+                    <td class="p-5 text-center font-mono font-black text-xs text-slate-600 bg-slate-50/30">
+                        $${(e.asignacionSalarial || 0).toLocaleString()}
+                    </td>
+                    <td class="p-5 text-center text-[10px] font-bold text-slate-500 uppercase">
+                        ${(item.vacantes && item.vacantes[0]?.municipio?.nombre) || (e.vacantes && e.vacantes[0]?.municipio?.nombre) || 'Múltiples'}
+                    </td>
+                    <td class="p-5">
+                        <div class="text-[10px] font-bold text-slate-700 line-clamp-1 mb-1" title="${req.estudio || ''}">🎓 ${req.estudio || 'Sin requisitos de estudio'}</div>
+                        <div class="text-[9px] text-slate-500 italic leading-relaxed line-clamp-2" title="${req.experiencia || ''}">
+                             💼 ${req.experiencia || 'No requiere experiencia'}
+                        </div>
+                        <div class="flex gap-2 mt-2">
+                             <span class="text-[8px] bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded font-black uppercase">${e.gradoNivel.nivelNombre}</span>
+                             <span class="text-[8px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-black uppercase">OPEC: ${e.id}</span>
+                        </div>
+                    </td>
+                    <td class="p-5 text-center">
+                        <span class="bg-blue-600 text-white px-2 py-1 rounded text-xs font-black min-w-[30px] inline-block shadow-sm shadow-blue-500/20">
+                            ${totalVacantes}
+                        </span>
+                    </td>
+                    <td class="p-5 text-center">
+                        ${aspLabel}
+                    </td>
+                    <td class="p-5 text-center">
+                        <a href="https://simo.cnsc.gov.co/" target="_blank" class="inline-block p-2 bg-slate-100 hover:bg-blue-600 hover:text-white rounded-lg transition-all text-slate-400 shadow-sm active:scale-90">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                            </svg>
+                        </a>
+                    </td>
+                `;
+                tb.appendChild(tr);
+            });
+        }
+
+        // ── Inicializar niveles ─────────────────────────────────
+        function initLevels() {
+            const levels = [...new Set(rawData.map(i => (i.empleo || i).gradoNivel?.nivelNombre))].filter(Boolean);
+            const container = document.getElementById('level-container');
+            container.innerHTML = '';
+            levels.forEach(l => {
+                const b = document.createElement('button');
+                b.className = "px-2 py-1 rounded-lg border text-[9px] font-black transition-all border-slate-200 text-slate-400 uppercase hover:border-blue-300";
+                if(selectedLevels.has(l)) b.className = "px-2 py-1 rounded-lg border text-[9px] font-black transition-all bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-500/20";
+                b.innerText = l;
+                b.onclick = () => {
+                    if(selectedLevels.has(l)) selectedLevels.delete(l);
+                    else selectedLevels.add(l);
+                    initLevels();
+                    applyFilters();
+                };
+                container.appendChild(b);
+            });
+        }
+
+        function toggleZeroApplicants() {
+            onlyZeroApplicants = !onlyZeroApplicants;
+            applyFilters();
+        }
+
+        function parseExperience(exp) {
+            if (!exp) return 0;
+            exp = exp.toLowerCase();
+            if (exp.includes("sin experiencia") || exp.includes("no requiere")) return 0;
+            const match = exp.match(/(\d+)/);
+            return match ? parseInt(match[1]) : 0;
+        }
+
+        async function loginSIMO() {
+            const username = document.getElementById("user").value;
+            const password = document.getElementById("pass").value;
+
+            const res = await fetch("http://localhost:3000/login-simo", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ username, password })
+            });
+
+            const data = await res.json();
+
+            if (data.ok) {
+                alert("Login exitoso 🚀");
+            } else {
+                alert("Error login");
+            }
+        }
+    </script>
+</body>
+</html>
